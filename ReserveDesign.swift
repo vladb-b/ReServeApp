@@ -1,11 +1,17 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 enum ReserveDesign {
     static let background = Color(red: 0.043, green: 0.055, blue: 0.051)
     static let surface = Color(red: 0.078, green: 0.102, blue: 0.09)
+    static let primaryText = Color(red: 0.957, green: 0.965, blue: 0.969)
     static let mutedText = Color(red: 0.725, green: 0.753, blue: 0.773)
+    static let tertiaryText = Color(red: 0.49, green: 0.529, blue: 0.565)
     static let secondaryText = Color(red: 0.294, green: 0.325, blue: 0.341)
     static let lightSurface = Color(red: 0.949, green: 0.953, blue: 0.957)
+    static let darkDivider = Color.white.opacity(0.1)
     static let bookingGreen = Color(red: 0.086, green: 0.2, blue: 0.149)
     static let chipGreen = Color(red: 0.122, green: 0.227, blue: 0.169)
     static let chipMuted = Color(red: 0.102, green: 0.141, blue: 0.125)
@@ -16,24 +22,40 @@ enum ReserveDesign {
 
     static let profileImageAssetName = "ProfilePhoto"
     static let courtHeroAssetName = "CourtHero"
+    static let profileImageURL: URL? = nil
+    static let courtHeroURL: URL? = nil
 }
 
 struct ReserveRemoteImage<Placeholder: View>: View {
+    let assetName: String?
     let url: URL?
     let contentMode: ContentMode
     let placeholder: Placeholder
 
     init(
+        assetName: String? = nil,
         url: URL?,
         contentMode: ContentMode = .fill,
         @ViewBuilder placeholder: () -> Placeholder
     ) {
+        self.assetName = assetName
         self.url = url
         self.contentMode = contentMode
         self.placeholder = placeholder()
     }
 
     var body: some View {
+        if let bundledImage {
+            bundledImage
+                .resizable()
+                .aspectRatio(contentMode: contentMode)
+        } else {
+            remoteImage
+        }
+    }
+
+    @ViewBuilder
+    private var remoteImage: some View {
         AsyncImage(url: url) { phase in
             switch phase {
             case .success(let image):
@@ -44,6 +66,36 @@ struct ReserveRemoteImage<Placeholder: View>: View {
                 placeholder
             }
         }
+    }
+
+    private var bundledImage: Image? {
+#if canImport(UIKit)
+        guard let assetName, let image = UIImage(named: assetName) else {
+            return nil
+        }
+
+        return Image(uiImage: image)
+#else
+        return nil
+#endif
+    }
+}
+
+struct ReserveProfileAvatar: View {
+    let size: CGFloat
+
+    var body: some View {
+        ReserveRemoteImage(
+            assetName: ReserveDesign.profileImageAssetName,
+            url: ReserveDesign.profileImageURL
+        ) {
+            Circle()
+                .fill(ReserveDesign.bookingGreen)
+        }
+        .frame(width: size, height: size)
+        .aspectRatio(1, contentMode: .fill)
+        .clipShape(Circle())
+        .contentShape(Circle())
     }
 }
 

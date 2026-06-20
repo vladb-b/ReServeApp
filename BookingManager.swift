@@ -80,13 +80,27 @@ final class BookingManager: ObservableObject {
             total: court.pricePerHour
         )
 
-        bookings.append(booking)
+        return saveConfirmedBooking(booking)
+    }
+
+    @discardableResult
+    func saveConfirmedBooking(_ booking: Booking) -> Booking {
+        let normalizedBooking = Self.normalized(booking)
+
+        bookings.removeAll { $0.id == normalizedBooking.id }
+        bookings.append(normalizedBooking)
         bookings.sort { $0.scheduledDate < $1.scheduledDate }
-        featuredBookingID = booking.id
+        featuredBookingID = normalizedBooking.id
         syncStatus = .syncing
         persistAndSync()
         syncStatus = .synced("Saved and sharing")
-        return booking
+        #if os(iOS)
+        BookingEventStore.shared.record(
+            kind: .bookingConfirmed,
+            message: "\(normalizedBooking.court.name) booked for \(normalizedBooking.formattedDate) at \(normalizedBooking.time)"
+        )
+        #endif
+        return normalizedBooking
     }
 
     func getNextBooking() -> Booking? {

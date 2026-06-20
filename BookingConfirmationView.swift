@@ -6,10 +6,10 @@ struct BookingConfirmationView: View {
 
     var body: some View {
         ZStack {
-            ReserveDesign.lightSurface.ignoresSafeArea()
+            ReserveDesign.background.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                Spacer()
+                Spacer(minLength: 0)
 
                 Circle()
                     .fill(ReserveDesign.success)
@@ -21,22 +21,23 @@ struct BookingConfirmationView: View {
                     )
 
                 VStack(spacing: 8) {
-                    Text("Booking Confirmed!")
+                    Text("Rally Confirmed!")
                         .font(.system(size: 28, weight: .bold))
-                        .foregroundColor(Color(red: 0.055, green: 0.067, blue: 0.071))
+                        .foregroundColor(ReserveDesign.primaryText)
 
-                    Text("Your court is reserved")
+                    Text("Your court and rally window are set")
                         .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(ReserveDesign.secondaryText)
+                        .foregroundColor(ReserveDesign.mutedText)
                 }
                 .padding(.top, 24)
 
                 VStack(spacing: 16) {
-                    BookingDetailRow(label: "Court", value: booking.court.name, emphasize: false)
+                    BookingDetailRow(label: "Community", value: booking.court.name, emphasize: false)
                     BookingDetailRow(label: "Date", value: booking.formattedDate, emphasize: false)
-                    BookingDetailRow(label: "Time", value: formattedTime(booking.time), emphasize: false)
+                    BookingDetailRow(label: "Time", value: booking.time, emphasize: false)
 
                     Divider()
+                        .overlay(ReserveDesign.darkDivider)
 
                     BookingDetailRow(
                         label: "Total",
@@ -45,42 +46,28 @@ struct BookingConfirmationView: View {
                     )
                 }
                 .padding(24)
-                .background(Color.white)
+                .frame(maxWidth: .infinity)
+                .background(ReserveDesign.surface)
                 .cornerRadius(18)
-                .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 3)
                 .padding(.top, 40)
-                .padding(.horizontal, 20)
 
                 Button(action: onDone) {
                     Text("Done")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundColor(.white)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(ReserveDesign.primaryText)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
+                        .frame(height: 52)
                         .background(ReserveDesign.action)
                         .cornerRadius(24)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 30)
+                .padding(.top, 32)
 
-                Spacer()
+                Spacer(minLength: 0)
             }
-            .padding(.vertical, 40)
+            .frame(maxWidth: 390)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 48)
         }
-    }
-
-    private func formattedTime(_ time: String) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
-
-        let output = DateFormatter()
-        output.dateFormat = "HH:mm"
-
-        guard let date = formatter.date(from: time) else {
-            return time
-        }
-
-        return output.string(from: date)
     }
 }
 
@@ -93,13 +80,13 @@ struct BookingDetailRow: View {
         HStack {
             Text(label)
                 .font(.system(size: 16, weight: emphasize ? .semibold : .medium))
-                .foregroundColor(emphasize ? Color(red: 0.055, green: 0.067, blue: 0.071) : ReserveDesign.secondaryText)
+                .foregroundColor(emphasize ? ReserveDesign.primaryText : ReserveDesign.mutedText)
 
             Spacer()
 
             Text(value)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(emphasize ? ReserveDesign.total : Color(red: 0.055, green: 0.067, blue: 0.071))
+                .font(.system(size: 16, weight: emphasize ? .bold : .semibold))
+                .foregroundColor(emphasize ? ReserveDesign.action : ReserveDesign.primaryText)
         }
     }
 }

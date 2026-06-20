@@ -3,16 +3,27 @@ import SwiftUI
 struct CourtDetailView: View {
     let court: Court
     @ObservedObject var bookingManager: BookingManager
+    let checkoutService: any BookingCheckoutServicing
+    @EnvironmentObject private var eventStore: BookingEventStore
     @Environment(\.presentationMode) private var presentationMode
 
     @State private var selectedDate: Date
     @State private var selectedTime: String?
     @State private var confirmedBooking: Booking?
+    @State private var isStartingCheckout = false
+    @State private var checkoutErrorMessage: String?
 
-    init(court: Court, bookingManager: BookingManager) {
+    init(
+        court: Court,
+        bookingManager: BookingManager,
+        checkoutService: any BookingCheckoutServicing
+    ) {
+        let initialDate = court.suggestedBookingDate()
         self.court = court
         self.bookingManager = bookingManager
-        _selectedDate = State(initialValue: court.suggestedBookingDate())
+        self.checkoutService = checkoutService
+        _selectedDate = State(initialValue: initialDate)
+        _selectedTime = State(initialValue: court.availableTimes(on: initialDate).first)
     }
 
     var body: some View {
@@ -23,46 +34,18 @@ struct CourtDetailView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     heroImage
 
-                    VStack(alignment: .leading, spacing: 20) {
-                        titleRow
-                        Text(court.location)
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(ReserveDesign.mutedText)
-
-                        HStack(spacing: 8) {
-                            DetailChip(text: court.sport, fill: ReserveDesign.chipGreen, foreground: .white)
-                            DetailChip(text: court.type, fill: ReserveDesign.chipMuted, foreground: ReserveDesign.mutedText)
-                        }
-
-                        Text("€\(Int(court.pricePerHour))\(Text("/hour").fontWeight(.medium))")
-                            .font(.system(size: 16))
-                            .fontWeight(.bold)
-                            .foregroundColor(Color(red: 0.957, green: 0.965, blue: 0.969))
-
+                    VStack(alignment: .leading, spacing: 16) {
+                        summarySection
+                        aiReasoningSection
                         daySection
                         timeSection
+                        bookButton
+                            .padding(.top, 4)
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 16)
-                    .padding(.bottom, 110)
+                    .padding(.bottom, 32)
                 }
-            }
-
-            VStack {
-                Spacer()
-
-                Button(action: bookSelectedSlot) {
-                    Text("Book Now")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .background(selectedTime == nil ? Color.gray.opacity(0.4) : ReserveDesign.action)
-                        .cornerRadius(24)
-                }
-                .disabled(selectedTime == nil)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 28)
             }
         }
         .navigationBarHidden(true)
@@ -74,29 +57,64 @@ struct CourtDetailView: View {
                 }
             }
         }
+        .alert("Rally Unavailable", isPresented: checkoutErrorIsPresented) {
+            Button("OK", role: .cancel) {
+                checkoutErrorMessage = nil
+            }
+        } message: {
+            Text(checkoutErrorMessage ?? "Something went wrong while preparing this rally.")
+        }
+    }
+
+    private var bookButton: some View {
+        Button(action: bookSelectedSlot) {
+            ZStack {
+                Text(isStartingCheckout ? "Reserving..." : "Reserve Rally")
+                    .opacity(isStartingCheckout ? 0 : 1)
+
+                if isStartingCheckout {
+                    ProgressView()
+                        .tint(.white)
+                }
+            }
+            .font(.system(size: 18, weight: .medium))
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 52)
+            .background(buttonBackgroundColor)
+            .cornerRadius(24)
+        }
+        .disabled(selectedTime == nil || isStartingCheckout)
     }
 
     private var heroImage: some View {
-        ZStack(alignment: .topLeading) {
-            Image(ReserveDesign.courtHeroAssetName)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-            .frame(height: 160)
-            .clipped()
+        GeometryReader { proxy in
+            ZStack(alignment: .topLeading) {
+                ReserveRemoteImage(
+                    assetName: ReserveDesign.courtHeroAssetName,
+                    url: ReserveDesign.courtHeroURL
+                ) {
+                    Rectangle()
+                        .fill(LinearGradient(colors: [.orange, .brown], startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
+                .frame(width: proxy.size.width, height: 160)
+                .clipped()
 
-            Button(action: { presentationMode.wrappedValue.dismiss() }) {
-                Circle()
-                    .fill(Color.black.opacity(0.55))
-                    .frame(width: 40, height: 40)
-                    .overlay(
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(.white)
-                    )
+                Button(action: { presentationMode.wrappedValue.dismiss() }) {
+                    Circle()
+                        .fill(Color.black.opacity(0.55))
+                        .frame(width: 40, height: 40)
+                        .overlay(
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundColor(.white)
+                        )
+                }
+                .padding(.leading, 16)
+                .padding(.top, 24)
             }
-            .padding(.leading, 16)
-            .padding(.top, 24)
         }
+        .frame(height: 160)
     }
 
     private var titleRow: some View {
@@ -118,9 +136,39 @@ struct CourtDetailView: View {
         }
     }
 
+    private var summarySection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            titleRow
+
+            Text(court.location)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(ReserveDesign.mutedText)
+                .padding(.top, 8)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    DetailChip(text: "\(court.rallyCompatibility)% match", fill: ReserveDesign.chipGreen, foreground: ReserveDesign.lightSurface)
+                    DetailChip(text: "\(court.activePlayers) players", fill: ReserveDesign.chipMuted, foreground: ReserveDesign.mutedText)
+                }
+
+                HStack(spacing: 8) {
+                    DetailChip(text: court.sport, fill: ReserveDesign.chipMuted, foreground: ReserveDesign.mutedText)
+                    DetailChip(text: court.type, fill: ReserveDesign.chipMuted, foreground: ReserveDesign.mutedText)
+                }
+            }
+            .padding(.top, 12)
+
+            Text("€\(Int(court.pricePerHour))\(Text("/hour").fontWeight(.medium).foregroundColor(ReserveDesign.mutedText))")
+                .font(.system(size: 16))
+                .fontWeight(.bold)
+                .foregroundColor(ReserveDesign.primaryText)
+                .padding(.top, 12)
+        }
+    }
+
     private var daySection: some View {
         HStack(alignment: .center) {
-            Text("SELECT DAY")
+            Text("CHOOSE DAY")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(ReserveDesign.mutedText)
 
@@ -141,15 +189,13 @@ struct CourtDetailView: View {
 
                 Menu {
                     Button("Today") {
-                        selectedDate = Calendar.current.startOfDay(for: Date())
-                        selectedTime = nil
+                        selectDate(Calendar.current.startOfDay(for: Date()))
                     }
 
                     Button("Tomorrow") {
-                        selectedDate = Calendar.current.startOfDay(
+                        selectDate(Calendar.current.startOfDay(
                             for: Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
-                        )
-                        selectedTime = nil
+                        ))
                     }
                 } label: {
                     Image(systemName: "chevron.down")
@@ -163,9 +209,40 @@ struct CourtDetailView: View {
         }
     }
 
+    private var aiReasoningSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("WHY RALLYAI LIKES THIS")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(ReserveDesign.mutedText)
+
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(court.aiReasoning.enumerated()), id: \.offset) { _, reason in
+                    HStack(alignment: .top, spacing: 10) {
+                        Circle()
+                            .fill(ReserveDesign.action)
+                            .frame(width: 8, height: 8)
+                            .padding(.top, 6)
+
+                        Text(reason)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundColor(ReserveDesign.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(16)
+            .background(ReserveDesign.surface)
+            .cornerRadius(18)
+            .overlay(
+                RoundedRectangle(cornerRadius: 18)
+                    .stroke(ReserveDesign.darkDivider, lineWidth: 1)
+            )
+        }
+    }
+
     private var timeSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("SELECT TIME")
+            Text("CHOOSE TIME")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(ReserveDesign.mutedText)
 
@@ -185,7 +262,7 @@ struct CourtDetailView: View {
 
     private var displayedTimes: [(time: String, isAvailable: Bool)] {
         let valid = Set(availableTimes)
-        return court.availableTimes.map { ($0, valid.contains($0)) }
+        return court.availableTimes.prefix(6).map { ($0, valid.contains($0)) }
     }
 
     private var availableTimes: [String] {
@@ -196,10 +273,34 @@ struct CourtDetailView: View {
         Calendar.current.isDateInToday(selectedDate) ? "TODAY" : "TOMORROW"
     }
 
+    private var checkoutErrorIsPresented: Binding<Bool> {
+        Binding(
+            get: { checkoutErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    checkoutErrorMessage = nil
+                }
+            }
+        )
+    }
+
+    private var buttonBackgroundColor: Color {
+        if selectedTime == nil || isStartingCheckout {
+            return Color.gray.opacity(0.4)
+        }
+
+        return ReserveDesign.action
+    }
+
     private func formattedDate(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "EEE, MMM d"
         return formatter.string(from: date)
+    }
+
+    private func selectDate(_ date: Date) {
+        selectedDate = date
+        selectedTime = court.availableTimes(on: date).first
     }
 
     private func bookSelectedSlot() {
@@ -207,7 +308,43 @@ struct CourtDetailView: View {
             return
         }
 
-        confirmedBooking = bookingManager.addBooking(court: court, date: selectedDate, time: selectedTime)
+        isStartingCheckout = true
+        checkoutErrorMessage = nil
+        eventStore.record(
+            kind: .checkoutTapped,
+            message: "Tapped checkout for \(court.name) on \(formattedDate(selectedDate)) at \(selectedTime)"
+        )
+
+        let request = BookingCheckoutRequest(
+            court: court,
+            date: selectedDate,
+            time: selectedTime,
+            preferredProvider: .localPreview
+        )
+
+        Task { @MainActor in
+            do {
+                eventStore.record(
+                    kind: .checkoutStarted,
+                    message: "Started \(request.preferredProvider.displayName) hold for \(court.name)"
+                )
+                let result = try await checkoutService.checkout(request: request)
+                let storedBooking = bookingManager.saveConfirmedBooking(result.booking)
+                eventStore.record(
+                    kind: .checkoutSucceeded,
+                    message: "\(result.provider.displayName) confirmed via \(result.environmentLabel)"
+                )
+                confirmedBooking = storedBooking
+                isStartingCheckout = false
+            } catch {
+                eventStore.record(
+                    kind: .checkoutFailed,
+                    message: error.localizedDescription
+                )
+                checkoutErrorMessage = error.localizedDescription
+                isStartingCheckout = false
+            }
+        }
     }
 }
 
@@ -265,6 +402,11 @@ struct TimeSlotButton: View {
 
 struct CourtDetailView_Previews: PreviewProvider {
     static var previews: some View {
-        CourtDetailView(court: Court.sampleCourts[0], bookingManager: BookingManager())
+        CourtDetailView(
+            court: Court.sampleCourts[0],
+            bookingManager: BookingManager(),
+            checkoutService: LocalReservationCheckoutService()
+        )
+        .environmentObject(BookingEventStore())
     }
 }

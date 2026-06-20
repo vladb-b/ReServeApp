@@ -22,6 +22,9 @@
 		F5184AA32F3AE93F00B28CBF /* ReserveSyncCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F500198D2F705EAF006F5FC0 /* ReserveSyncCoordinator.swift */; };
 		F5184AA42F3AE93F00B28CBF /* ReserveDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = F500198E2F705EB0006F5FC0 /* ReserveDesign.swift */; };
 		F592B7912F3FEBD500A81EDD /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = F592B7902F3FEBD500A81EDD /* README.md */; };
+		F6A100012F88A00100AA1101 /* BookingCheckoutService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6A100002F88A00100AA1101 /* BookingCheckoutService.swift */; };
+		F6A100032F88A00200AA1101 /* BookingEventStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6A100022F88A00200AA1101 /* BookingEventStore.swift */; };
+		F6A100042F88A00300AA1101 /* BookingEventStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6A100022F88A00200AA1101 /* BookingEventStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -61,6 +64,8 @@
 		F5184A9A2F3AE93F00B28CBF /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		F5184A9B2F3AE93F00B28CBF /* ReServeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReServeApp.swift; sourceTree = "<group>"; };
 		F592B7902F3FEBD500A81EDD /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		F6A100002F88A00100AA1101 /* BookingCheckoutService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingCheckoutService.swift; sourceTree = "<group>"; };
+		F6A100022F88A00200AA1101 /* BookingEventStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingEventStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -102,6 +107,8 @@
 				F5184A6C2F3AE84D00B28CBF /* Products */,
 				F5184A952F3AE93F00B28CBF /* BookingConfirmationView.swift */,
 				F5184A962F3AE93F00B28CBF /* BookingManager.swift */,
+				F6A100002F88A00100AA1101 /* BookingCheckoutService.swift */,
+				F6A100022F88A00200AA1101 /* BookingEventStore.swift */,
 				F5184A972F3AE93F00B28CBF /* ContentView.swift */,
 				F5184A982F3AE93F00B28CBF /* CourtDetailView.swift */,
 				F5184A992F3AE93F00B28CBF /* HomeView.swift */,
@@ -187,10 +194,6 @@
 					F5184A6A2F3AE84D00B28CBF = {
 						CreatedOnToolsVersion = 26.2;
 					};
-					F585D0B42F3FD13900688422 = {
-						CreatedOnToolsVersion = 26.2;
-						TestTargetID = F5184A6A2F3AE84D00B28CBF;
-					};
 				};
 			};
 			buildConfigurationList = F5184A662F3AE84D00B28CBF /* Build configuration list for PBXProject "ReServeApp" */;
@@ -244,6 +247,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F500198A2F705EAC006F5FC0 /* BookingManager.swift in Sources */,
+				F6A100042F88A00300AA1101 /* BookingEventStore.swift in Sources */,
 				F500198B2F705EAD006F5FC0 /* Models.swift in Sources */,
 				F500198C2F705EAE006F5FC0 /* ReserveSyncCoordinator.swift in Sources */,
 				F50019932F705EB4006F5FC0 /* ReserveDesign.swift in Sources */,
@@ -255,6 +259,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				F5184A9C2F3AE93F00B28CBF /* BookingManager.swift in Sources */,
+				F6A100012F88A00100AA1101 /* BookingCheckoutService.swift in Sources */,
+				F6A100032F88A00200AA1101 /* BookingEventStore.swift in Sources */,
 				F5184A9D2F3AE93F00B28CBF /* Models.swift in Sources */,
 				F5184A9E2F3AE93F00B28CBF /* CourtDetailView.swift in Sources */,
 				F5184A9F2F3AE93F00B28CBF /* ReServeApp.swift in Sources */,
@@ -287,7 +293,7 @@
 				DEVELOPMENT_TEAM = HZMJC4T2PR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = ReServe;
+				INFOPLIST_KEY_CFBundleDisplayName = RallyAI;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.vlad.reserveapp.demo;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -320,7 +326,7 @@
 				DEVELOPMENT_TEAM = HZMJC4T2PR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = ReServe;
+				INFOPLIST_KEY_CFBundleDisplayName = RallyAI;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.vlad.reserveapp.demo;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -476,6 +482,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = RallyAI;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -521,6 +528,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = RallyAI;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;

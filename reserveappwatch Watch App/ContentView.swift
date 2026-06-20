@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 struct ContentView: View {
     @State private var path: [WatchRoute] = []
@@ -10,7 +11,9 @@ struct ContentView: View {
 
 private struct WatchDashboardView: View {
     @EnvironmentObject private var bookingManager: BookingManager
+    @EnvironmentObject private var eventStore: BookingEventStore
     @Binding var path: [WatchRoute]
+    @State private var isShowingEventLog = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -26,18 +29,35 @@ private struct WatchDashboardView: View {
                         if let syncUnavailableMessage {
                             WatchUnavailableCard(message: syncUnavailableMessage, compact: compact)
                         } else if let booking = displayBooking {
-                            WatchHeroCard(booking: booking, compact: compact)
+                            WatchHeroCard(
+                                booking: booking,
+                                compact: compact,
+                                onShowEventLog: {
+                                    isShowingEventLog = true
+                                }
+                            )
                         } else {
                             WatchEmptyCard(compact: compact)
                         }
 
-                        WatchSectionTitle(title: "Nearby Courts")
+                        WatchSectionTitle(title: "Nearby Communities")
 
                         ForEach(bookingManager.courts) { court in
-                            NavigationLink(value: WatchRoute.court(court)) {
-                                WatchCourtCard(court: court, compact: compact)
+                            if bookingManager.canBookFromCurrentDevice {
+                                NavigationLink(value: WatchRoute.court(court)) {
+                                    WatchCourtCard(court: court, compact: compact)
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                Button {
+                                    openMaps(for: court)
+                                } label: {
+                                    WatchCourtCard(court: court, compact: compact, showsNavigationCue: true)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Navigate to \(court.name)")
+                                .accessibilityHint("Opens walking directions in Maps")
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.horizontal, compact ? 8 : ReserveDesign.Watch.screenPadding)
@@ -46,10 +66,17 @@ private struct WatchDashboardView: View {
                 .focusable(true)
             }
             .watchNavigationBackground()
+            .sheet(isPresented: $isShowingEventLog) {
+                WatchEventLogView(events: eventStore.events)
+            }
             .navigationDestination(for: WatchRoute.self) { route in
                 switch route {
                 case .court(let court):
-                    WatchCourtDetailView(court: court, path: $path)
+                    if bookingManager.canBookFromCurrentDevice {
+                        WatchCourtDetailView(court: court, path: $path)
+                    } else {
+                        WatchCourtInfoView(court: court)
+                    }
                 }
             }
         }
@@ -77,9 +104,9 @@ private struct WatchDashboardView: View {
     }
 
     private func header(compact: Bool) -> some View {
-        HStack(alignment: .top) {
+        HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: ReserveDesign.Watch.compactSpacing) {
-                Text("Welcome back")
+                Text("RallyAI")
                     .font(.system(size: compact ? 12 : 13, weight: .medium))
                     .foregroundStyle(ReserveDesign.mutedText)
                     .lineLimit(1)
@@ -95,11 +122,101 @@ private struct WatchDashboardView: View {
 
             Spacer()
 
-            Image(ReserveDesign.profileImageAssetName)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-            .frame(width: compact ? 36 : 42, height: compact ? 36 : 42)
-            .clipShape(Circle())
+            ReserveProfileAvatar(size: compact ? 34 : 38)
+                .padding(.top, 2)
+        }
+    }
+
+    private func openMaps(for court: Court) {
+        guard let url = court.mapsDirectionsURL else {
+            return
+        }
+
+        WKExtension.shared().openSystemURL(url)
+    }
+}
+
+private struct WatchEventLogView: View {
+    let events: [BookingEvent]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        GeometryReader { proxy in
+            let compact = proxy.size.width < 180
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: compact ? 8 : ReserveDesign.Watch.sectionSpacing) {
+                    HStack {
+                        Text("Event Log")
+                            .font(.system(size: compact ? 16 : 18, weight: .bold, design: .rounded))
+                            .foregroundStyle(ReserveDesign.lightSurface)
+
+                        Spacer()
+
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: compact ? 18 : 20, weight: .semibold))
+                                .foregroundStyle(ReserveDesign.mutedText)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Close event log")
+                    }
+
+                    if events.isEmpty {
+                        WatchDarkCard(
+                            cornerRadius: ReserveDesign.Watch.cardRadius,
+                            padding: EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
+                        ) {
+                            Text("No events yet")
+                                .font(.system(size: compact ? 12 : 13, weight: .medium))
+                                .foregroundStyle(ReserveDesign.mutedText)
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: compact ? 8 : 10) {
+                            ForEach(events.prefix(12)) { event in
+                                WatchEventLogRow(event: event, compact: compact)
+                            }
+                        }
+                        .padding(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: ReserveDesign.Watch.cardRadius, style: .continuous)
+                                .fill(ReserveDesign.surface)
+                        )
+                    }
+                }
+                .padding(.horizontal, compact ? 8 : ReserveDesign.Watch.screenPadding)
+                .padding(.vertical, compact ? 8 : ReserveDesign.Watch.itemSpacing)
+            }
+            .focusable(true)
+        }
+        .watchNavigationBackground()
+    }
+}
+
+private struct WatchEventLogRow: View {
+    let event: BookingEvent
+    var compact = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 7) {
+            Circle()
+                .fill(ReserveDesign.action)
+                .frame(width: 6, height: 6)
+                .padding(.top, 5)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(event.message)
+                    .font(.system(size: compact ? 11 : 12, weight: .semibold))
+                    .foregroundStyle(ReserveDesign.lightSurface)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(watchEventTime(event.createdAt))
+                    .font(.system(size: compact ? 9 : 10, weight: .medium))
+                    .foregroundStyle(ReserveDesign.mutedText)
+                    .lineLimit(1)
+            }
         }
     }
 }
@@ -107,11 +224,26 @@ private struct WatchDashboardView: View {
 private struct WatchHeroCard: View {
     let booking: Booking
     var compact = false
+    let onShowEventLog: () -> Void
 
     var body: some View {
         WatchBookingCard {
             VStack(alignment: .leading, spacing: compact ? 7 : 6) {
-                WatchSectionTitle(title: "Next Booking")
+                HStack(alignment: .center, spacing: 6) {
+                    WatchSectionTitle(title: "Next Rally")
+
+                    Spacer(minLength: 4)
+
+                    Button(action: onShowEventLog) {
+                        Image(systemName: "info.circle")
+                            .font(.system(size: compact ? 13 : 15, weight: .semibold))
+                            .foregroundStyle(ReserveDesign.mutedText)
+                            .frame(width: compact ? 24 : 26, height: compact ? 24 : 26)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Show event log")
+                }
 
                 Text(booking.court.name)
                     .font(.system(size: compact ? 15 : 18, weight: .semibold, design: .rounded))
@@ -142,11 +274,11 @@ private struct WatchEmptyCard: View {
     var body: some View {
         WatchBookingCard {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Nothing booked")
+                Text("No rally yet")
                     .font(.system(size: compact ? 15 : 18, weight: .semibold, design: .rounded))
                     .foregroundStyle(ReserveDesign.lightSurface)
 
-                Text("Open Courts and lock in your next session.")
+                Text("Open RallyAI on iPhone to find your next player match.")
                     .font(.system(size: compact ? 12 : 13))
                     .foregroundStyle(ReserveDesign.mutedText)
                     .lineLimit(2)
@@ -183,20 +315,24 @@ private struct WatchUnavailableCard: View {
 private struct WatchCourtCard: View {
     let court: Court
     var compact = false
+    var showsNavigationCue = false
 
     var body: some View {
-        WatchLightCard {
+        WatchDarkCard(
+            cornerRadius: ReserveDesign.Watch.cardRadius,
+            padding: EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
+        ) {
             VStack(alignment: .leading, spacing: compact ? 6 : 8) {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(court.name)
                             .font(.system(size: compact ? 13 : 14, weight: .bold))
-                            .foregroundStyle(ReserveDesign.background)
+                            .foregroundStyle(ReserveDesign.lightSurface)
                             .lineLimit(1)
 
                         Text("\(court.location) • \(court.distance.formatted(.number.precision(.fractionLength(1)))) km")
                             .font(.system(size: compact ? 10 : 11, weight: .medium))
-                            .foregroundStyle(ReserveDesign.secondaryText)
+                            .foregroundStyle(ReserveDesign.mutedText)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -204,23 +340,96 @@ private struct WatchCourtCard: View {
 
                     Spacer(minLength: 8)
 
-                    WatchRatingView(rating: court.rating, compact: compact)
+                    WatchRatingView(
+                        rating: court.rating,
+                        compact: compact,
+                        valueColor: ReserveDesign.lightSurface
+                    )
                 }
 
                 HStack(alignment: .center, spacing: 6) {
                     WatchTag(
-                        text: court.sport,
-                        fill: ReserveDesign.chipGreen,
-                        foreground: ReserveDesign.lightSurface,
+                        text: "\(court.rallyCompatibility)% match",
+                        fill: ReserveDesign.chipMuted,
+                        foreground: ReserveDesign.mutedText,
                         compact: compact
                     )
 
                     Spacer(minLength: 6)
 
-                    Text(compact ? "€\(Int(court.pricePerHour))/h" : "€\(Int(court.pricePerHour))/hr")
-                        .font(.system(size: compact ? 10 : 11, weight: .semibold))
-                        .foregroundStyle(ReserveDesign.secondaryText)
-                        .lineLimit(1)
+                    if showsNavigationCue {
+                        Image(systemName: "location.fill")
+                            .font(.system(size: compact ? 11 : 12, weight: .semibold))
+                            .foregroundStyle(ReserveDesign.mutedText)
+                            .accessibilityHidden(true)
+                    } else {
+                        Text("\(court.activePlayers) players")
+                            .font(.system(size: compact ? 10 : 11, weight: .semibold))
+                            .foregroundStyle(ReserveDesign.mutedText)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct WatchCourtSummaryCard: View {
+    let court: Court
+    var compact = false
+
+    var body: some View {
+        WatchBookingCard {
+            VStack(alignment: .leading, spacing: compact ? 7 : 8) {
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(court.name)
+                            .font(.system(size: compact ? 18 : 20, weight: .bold, design: .rounded))
+                            .foregroundStyle(ReserveDesign.lightSurface)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+
+                        Text(court.location)
+                            .font(.system(size: compact ? 11 : 12, weight: .medium))
+                            .foregroundStyle(ReserveDesign.mutedText)
+                            .lineLimit(1)
+                    }
+                    .layoutPriority(1)
+
+                    Spacer(minLength: 6)
+
+                    WatchRatingView(
+                        rating: court.rating,
+                        compact: compact,
+                        valueColor: ReserveDesign.lightSurface
+                    )
+                    .padding(.top, 2)
+                }
+
+                HStack(spacing: 6) {
+                    WatchTag(
+                        text: "\(court.rallyCompatibility)% match",
+                        fill: ReserveDesign.chipGreen,
+                        foreground: ReserveDesign.lightSurface,
+                        compact: compact
+                    )
+                    WatchTag(
+                        text: "\(court.activePlayers) players",
+                        fill: ReserveDesign.chipMuted,
+                        foreground: ReserveDesign.mutedText,
+                        compact: compact
+                    )
+
+                    Spacer(minLength: 6)
+
+                    HStack(spacing: 0) {
+                        Text("€\(Int(court.pricePerHour))")
+                            .font(.system(size: compact ? 12 : 13, weight: .bold))
+                            .foregroundStyle(ReserveDesign.lightSurface)
+                        Text("/h")
+                            .font(.system(size: compact ? 12 : 13, weight: .medium))
+                            .foregroundStyle(ReserveDesign.mutedText)
+                    }
                 }
             }
         }
@@ -239,7 +448,9 @@ private struct WatchCourtDetailView: View {
     init(court: Court, path: Binding<[WatchRoute]>) {
         self.court = court
         _path = path
-        _selectedDate = State(initialValue: court.suggestedBookingDate())
+        let initialDate = court.suggestedBookingDate()
+        _selectedDate = State(initialValue: initialDate)
+        _selectedTime = State(initialValue: court.availableTimes(on: initialDate).first)
     }
 
     var body: some View {
@@ -250,51 +461,14 @@ private struct WatchCourtDetailView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: compact ? 10 : ReserveDesign.Watch.sectionSpacing) {
-                    heroImage(compact: compact)
-                    titleBlock(compact: compact)
-
-                    HStack(spacing: 6) {
-                        WatchTag(
-                            text: court.sport,
-                            fill: ReserveDesign.chipGreen,
-                            foreground: ReserveDesign.lightSurface,
-                            compact: compact
-                        )
-                        WatchTag(
-                            text: court.type,
-                            fill: ReserveDesign.chipMuted,
-                            foreground: ReserveDesign.mutedText,
-                            compact: compact
-                        )
-                    }
-
-                    HStack(spacing: 0) {
-                        Text("€\(Int(court.pricePerHour))")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(ReserveDesign.lightSurface)
-                        Text("/hour")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(ReserveDesign.mutedText)
-                    }
+                    WatchCourtSummaryCard(court: court, compact: compact)
 
                     VStack(alignment: .leading, spacing: compact ? 6 : ReserveDesign.Watch.itemSpacing) {
                         WatchSectionTitle(title: "Select Day")
 
-                        ViewThatFits {
-                            HStack(spacing: 8) {
-                                dayChoiceButtons(compact: compact)
-                            }
-
-                            VStack(spacing: 8) {
-                                dayChoiceButtons(compact: compact)
-                            }
+                        HStack(spacing: 8) {
+                            dayChoiceButtons(compact: compact)
                         }
-
-                        Text(watchPickerDate(selectedDate))
-                            .font(.system(size: compact ? 12 : 13, weight: .medium))
-                            .foregroundStyle(ReserveDesign.mutedText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
                     }
 
                     VStack(alignment: .leading, spacing: compact ? 6 : ReserveDesign.Watch.itemSpacing) {
@@ -314,24 +488,8 @@ private struct WatchCourtDetailView: View {
                         }
                     }
 
-                    if let selectedTime {
-                        WatchDarkCard(
-                            cornerRadius: ReserveDesign.Watch.fieldRadius,
-                            padding: EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10)
-                        ) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                WatchSectionTitle(title: "Selected Slot")
-
-                                Text("\(watchDateSummary(selectedDate)) • \(watchFormattedTime(selectedTime))")
-                                    .font(.system(size: compact ? 12 : 13, weight: .semibold))
-                                    .foregroundStyle(ReserveDesign.lightSurface)
-                                    .lineLimit(2)
-                            }
-                        }
-                    }
-
                     WatchPrimaryButton(
-                        title: bookingEnabled ? (selectedTime == nil ? "Choose a Time" : "Book Now") : "Open on iPhone",
+                        title: bookingEnabled ? (selectedTime == nil ? "Choose Time" : "Reserve Rally") : "Open on iPhone",
                         isEnabled: bookingEnabled && selectedTime != nil,
                         compact: compact,
                         action: bookSelectedSlot
@@ -375,50 +533,14 @@ private struct WatchCourtDetailView: View {
         }
     }
 
-    private func titleBlock(compact: Bool) -> some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(court.name)
-                    .font(.system(size: compact ? 18 : 20, weight: .bold, design: .rounded))
-                    .foregroundStyle(ReserveDesign.lightSurface)
-                    .lineLimit(2)
-
-                Text(court.location)
-                    .font(.system(size: compact ? 11 : 12))
-                    .foregroundStyle(ReserveDesign.mutedText)
-                    .lineLimit(2)
-            }
-            .layoutPriority(1)
-
-            Spacer(minLength: 8)
-
-            WatchRatingView(
-                rating: court.rating,
-                compact: compact,
-                valueColor: ReserveDesign.lightSurface
-            )
-        }
-    }
-
-    private func heroImage(compact: Bool) -> some View {
-        Image(ReserveDesign.courtHeroAssetName)
-            .resizable()
-            .aspectRatio(contentMode: .fill)
-        .frame(maxWidth: .infinity)
-        .frame(height: compact ? 80 : 92)
-        .clipShape(
-            RoundedRectangle(cornerRadius: ReserveDesign.Watch.heroRadius, style: .continuous)
-        )
-    }
-
     private var displayedTimes: [(time: String, isAvailable: Bool)] {
         let valid = Set(court.availableTimes(on: selectedDate))
-        return court.availableTimes.map { ($0, valid.contains($0)) }
+        return court.availableTimes.prefix(6).map { ($0, valid.contains($0)) }
     }
 
     private func selectDate(_ date: Date) {
         selectedDate = date
-        selectedTime = nil
+        selectedTime = court.availableTimes(on: date).first
     }
 
     private func bookSelectedSlot() {
@@ -427,6 +549,46 @@ private struct WatchCourtDetailView: View {
         }
 
         confirmedBooking = bookingManager.addBooking(court: court, date: selectedDate, time: selectedTime)
+    }
+}
+
+private struct WatchCourtInfoView: View {
+    let court: Court
+
+    var body: some View {
+        GeometryReader { proxy in
+            let compact = proxy.size.width < 180
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: compact ? 10 : ReserveDesign.Watch.sectionSpacing) {
+                    WatchCourtSummaryCard(court: court, compact: compact)
+
+                    WatchDarkCard(
+                        cornerRadius: ReserveDesign.Watch.cardRadius,
+                        padding: EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
+                    ) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            WatchSectionTitle(title: "Rally")
+
+                            Text("Use iPhone")
+                                .font(.system(size: compact ? 15 : 18, weight: .semibold, design: .rounded))
+                                .foregroundStyle(ReserveDesign.lightSurface)
+
+                            Text("Open RallyAI on your iPhone to choose a time and reserve this rally.")
+                                .font(.system(size: compact ? 11 : 12, weight: .medium))
+                                .foregroundStyle(ReserveDesign.mutedText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .padding(.horizontal, compact ? 8 : ReserveDesign.Watch.screenPadding)
+                .padding(.vertical, compact ? 6 : ReserveDesign.Watch.itemSpacing)
+            }
+            .focusable(true)
+        }
+        .navigationTitle(court.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .watchNavigationBackground()
     }
 }
 
@@ -443,7 +605,7 @@ private struct WatchBookingConfirmationView: View {
             let compact = proxy.size.width < 180
 
             ZStack {
-                ReserveDesign.lightSurface.ignoresSafeArea()
+                ReserveDesign.background.ignoresSafeArea()
 
                 ScrollView {
                     VStack(spacing: compact ? 10 : ReserveDesign.Watch.sectionSpacing) {
@@ -457,14 +619,14 @@ private struct WatchBookingConfirmationView: View {
                             )
 
                         VStack(spacing: 4) {
-                            Text("Booking Confirmed!")
+                            Text("Rally Confirmed!")
                                 .font(.system(size: compact ? 16 : 18, weight: .bold, design: .rounded))
-                                .foregroundStyle(ReserveDesign.background)
+                                .foregroundStyle(ReserveDesign.lightSurface)
                                 .multilineTextAlignment(.center)
 
-                            Text("Your court is reserved")
+                            Text("Your rally is set")
                                 .font(.system(size: compact ? 11 : 12, weight: .medium))
-                                .foregroundStyle(ReserveDesign.secondaryText)
+                                .foregroundStyle(ReserveDesign.mutedText)
                         }
 
                         WatchConfirmationSummary(booking: booking)
@@ -484,17 +646,17 @@ private struct WatchConfirmationSummary: View {
     let booking: Booking
 
     var body: some View {
-        WatchWhiteCard(
+        WatchDarkCard(
             cornerRadius: ReserveDesign.Watch.cardRadius,
             padding: EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16)
         ) {
             VStack(spacing: 12) {
-                WatchConfirmationRow(label: "Court", value: booking.court.name)
+                WatchConfirmationRow(label: "Community", value: booking.court.name)
                 WatchConfirmationRow(label: "Date", value: booking.formattedDate)
                 WatchConfirmationRow(label: "Time", value: watchFormattedTime(booking.time))
 
                 Rectangle()
-                    .fill(Color.black.opacity(0.08))
+                    .fill(ReserveDesign.darkDivider)
                     .frame(height: 1)
 
                 WatchConfirmationRow(
@@ -516,13 +678,13 @@ private struct WatchConfirmationRow: View {
         HStack {
             Text(label)
                 .font(.caption.weight(emphasize ? .semibold : .medium))
-                .foregroundStyle(emphasize ? ReserveDesign.background : ReserveDesign.secondaryText)
+                .foregroundStyle(emphasize ? ReserveDesign.lightSurface : ReserveDesign.mutedText)
 
             Spacer(minLength: 8)
 
             Text(value)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(emphasize ? ReserveDesign.total : ReserveDesign.background)
+                .foregroundStyle(emphasize ? ReserveDesign.action : ReserveDesign.lightSurface)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
@@ -535,7 +697,7 @@ private struct WatchSectionTitle: View {
     var body: some View {
         Text(title)
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(ReserveDesign.secondaryText)
+            .foregroundStyle(ReserveDesign.tertiaryText)
             .textCase(.uppercase)
     }
 }
@@ -626,16 +788,17 @@ private struct WatchDayChoiceButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack {
-                Spacer(minLength: 0)
-                WatchDayBadge(
-                    text: title.uppercased(),
-                    active: isSelected
+            Text(title)
+                .font(.system(size: compact ? 11 : 12, weight: .semibold))
+                .foregroundStyle(isSelected ? ReserveDesign.lightSurface : ReserveDesign.mutedText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, compact ? 8 : 9)
+                .background(isSelected ? ReserveDesign.chipGreen : ReserveDesign.surface)
+                .clipShape(
+                    RoundedRectangle(cornerRadius: ReserveDesign.Watch.fieldRadius, style: .continuous)
                 )
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, compact ? 3 : 4)
         }
         .buttonStyle(.plain)
     }
@@ -731,63 +894,6 @@ private struct WatchDarkCard<Content: View>: View {
     }
 }
 
-private struct WatchLightCard<Content: View>: View {
-    let content: Content
-
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    var body: some View {
-        content
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: ReserveDesign.Watch.largeCardRadius, style: .continuous)
-                    .fill(ReserveDesign.lightSurface)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: ReserveDesign.Watch.largeCardRadius, style: .continuous)
-                    .stroke(ReserveDesign.Watch.borderColor, lineWidth: 1)
-            )
-            .shadow(color: ReserveDesign.Watch.shadowColor, radius: 8, x: 0, y: 4)
-            .contentShape(
-                RoundedRectangle(cornerRadius: ReserveDesign.Watch.largeCardRadius, style: .continuous)
-            )
-    }
-}
-
-private struct WatchWhiteCard<Content: View>: View {
-    let cornerRadius: CGFloat
-    let padding: EdgeInsets
-    let content: Content
-
-    init(
-        cornerRadius: CGFloat,
-        padding: EdgeInsets,
-        @ViewBuilder content: () -> Content
-    ) {
-        self.cornerRadius = cornerRadius
-        self.padding = padding
-        self.content = content()
-    }
-
-    var body: some View {
-        content
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(padding)
-            .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(Color.white)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(Color.black.opacity(0.05), lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 3)
-    }
-}
-
 private extension View {
     func watchNavigationBackground() -> some View {
         background(ReserveDesign.Watch.backgroundGradient.ignoresSafeArea())
@@ -795,17 +901,7 @@ private extension View {
 }
 
 private func watchFormattedTime(_ time: String) -> String {
-    let formatter = DateFormatter()
-    formatter.dateFormat = "HH:mm"
-
-    let output = DateFormatter()
-    output.dateFormat = "HH:mm"
-
-    guard let date = formatter.date(from: time) else {
-        return time
-    }
-
-    return output.string(from: date)
+    time
 }
 
 private func watchEndTime(from startTime: String) -> String {
@@ -818,23 +914,9 @@ private func watchEndTime(from startTime: String) -> String {
     return String(format: "%02d:00", hour + 1)
 }
 
-private func watchPickerDate(_ date: Date) -> String {
+private func watchEventTime(_ date: Date) -> String {
     let formatter = DateFormatter()
-    formatter.dateFormat = "EEE, MMM d"
-    return formatter.string(from: date)
-}
-
-private func watchDateSummary(_ date: Date) -> String {
-    if Calendar.current.isDateInToday(date) {
-        return "Today"
-    }
-
-    if Calendar.current.isDateInTomorrow(date) {
-        return "Tomorrow"
-    }
-
-    let formatter = DateFormatter()
-    formatter.dateFormat = "EEE d MMM"
+    formatter.dateFormat = "MMM d, HH:mm:ss"
     return formatter.string(from: date)
 }
 
@@ -852,9 +934,30 @@ private func watchCompactDayBadge(for date: Date) -> String {
     return formatter.string(from: date).uppercased()
 }
 
+private extension Court {
+    var mapsDirectionsURL: URL? {
+        var components = URLComponents(string: "http://maps.apple.com/")
+
+        if let latitude, let longitude {
+            components?.queryItems = [
+                URLQueryItem(name: "daddr", value: "\(latitude),\(longitude)"),
+                URLQueryItem(name: "dirflg", value: "w")
+            ]
+        } else {
+            components?.queryItems = [
+                URLQueryItem(name: "daddr", value: "\(name), \(location), Amsterdam"),
+                URLQueryItem(name: "dirflg", value: "w")
+            ]
+        }
+
+        return components?.url
+    }
+}
+
 struct WatchContentView_Previews: PreviewProvider {
     static var previews: some View {
         ContentView()
             .environmentObject(BookingManager())
+            .environmentObject(BookingEventStore())
     }
 }

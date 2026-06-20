@@ -11,6 +11,8 @@ struct Court: Identifiable, Codable, Hashable {
     let sport: String
     let type: String // Indoor/Outdoor
     let availableTimes: [String]
+    let latitude: Double?
+    let longitude: Double?
     
     static let sampleCourts = [
         Court(
@@ -23,7 +25,9 @@ struct Court: Identifiable, Codable, Hashable {
             pricePerHour: 15.00,
             sport: "Tennis",
             type: "Outdoor",
-            availableTimes: ["09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00"]
+            availableTimes: ["09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00"],
+            latitude: 52.3580,
+            longitude: 4.8686
         ),
         Court(
             id: "2",
@@ -35,7 +39,9 @@ struct Court: Identifiable, Codable, Hashable {
             pricePerHour: 15.00,
             sport: "Tennis",
             type: "Outdoor",
-            availableTimes: ["09:00", "10:00", "11:00", "13:00", "14:00", "15:00", "17:00"]
+            availableTimes: ["09:00", "10:00", "11:00", "13:00", "14:00", "15:00", "17:00"],
+            latitude: 52.3576,
+            longitude: 4.8692
         ),
         Court(
             id: "3",
@@ -47,7 +53,9 @@ struct Court: Identifiable, Codable, Hashable {
             pricePerHour: 18.00,
             sport: "Tennis",
             type: "Indoor",
-            availableTimes: ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00"]
+            availableTimes: ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00"],
+            latitude: 52.3237,
+            longitude: 4.8434
         )
     ]
 
@@ -153,4 +161,60 @@ struct User {
     let profileImage: String
     
     static let sample = User(name: "Alex", profileImage: "profile_photo")
+}
+
+struct RallyInsight: Identifiable, Hashable {
+    let id = UUID()
+    let title: String
+    let summary: String
+    let badges: [String]
+}
+
+extension Court {
+    var rallyCompatibility: Int {
+        switch id {
+        case "1":
+            return 94
+        case "2":
+            return 88
+        case "3":
+            return 91
+        default:
+            return 86
+        }
+    }
+
+    var activePlayers: Int {
+        switch id {
+        case "1":
+            return 18
+        case "2":
+            return 14
+        case "3":
+            return 22
+        default:
+            return 12
+        }
+    }
+
+    var rallyHabitCue: String {
+        switch id {
+        case "1":
+            return "Best for morning consistency"
+        case "2":
+            return "Good fit for after-work rallies"
+        case "3":
+            return "Strong weekend player pool"
+        default:
+            return "Players nearby this week"
+        }
+    }
+
+    var aiReasoning: [String] {
+        [
+            "\(rallyCompatibility)% compatibility with your current play profile",
+            "\(activePlayers) active players around this court this week",
+            rallyHabitCue
+        ]
+    }
 }
